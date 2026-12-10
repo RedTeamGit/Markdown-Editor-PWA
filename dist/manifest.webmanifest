@@ -1,0 +1,18 @@
+{
+  "id": "./index.html",
+  "name": "Markdown Viewer",
+  "short_name": "Markdown",
+  "description": "Read local Markdown files.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5fa",
+  "theme_color": "#172445",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "./index.html", "accept": { "text/markdown": [".md", ".markdown"] } }
+  ]
+}
