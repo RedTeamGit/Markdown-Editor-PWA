@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = `markdown-viewer:${scope}:`;
-const cacheName = `${prefix}v6`;
+const cacheName = `${prefix}v7`;
 const sharesName = `markdown-viewer-shares:${scope}`;
 const url = path => new URL(path, scope).href;
 const viewer = url('index.html');

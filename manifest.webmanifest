@@ -1,8 +1,8 @@
 {
   "id": "./index.html",
-  "name": "Markdown Viewer",
+  "name": "Markdown Editor",
   "short_name": "Markdown",
-  "description": "Read local Markdown files.",
+  "description": "Read and edit local Markdown files.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
