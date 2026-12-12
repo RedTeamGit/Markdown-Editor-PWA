@@ -5,27 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#172445">
   <meta name="description" content="Read and edit local Markdown files in your browser.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Markdown Viewer</title>
-  <script>
-    if (location.protocol !== 'file:') {
-      const manifest = document.createElement('link');
-      manifest.rel = 'manifest';
-      manifest.href = './manifest.webmanifest';
-      document.head.append(manifest);
-
-      const icon = document.createElement('link');
-      icon.rel = 'icon';
-      icon.type = 'image/png';
-      icon.href = './icon-192.png';
-      document.head.append(icon);
-
-      const touchIcon = document.createElement('link');
-      touchIcon.rel = 'apple-touch-icon';
-      touchIcon.href = icon.href;
-      document.head.append(touchIcon);
-    }
-  </script>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Markdown">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Markdown Editor</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <style>
     :root { color-scheme: light dark; --ink:#1d2741; --quiet:#57637b; --page:#f3f5fa; --paper:#fff; --line:#dce3ee; --soft:#edf1ff; --accent:#294fb0; --button:#294fb0; --button-text:#fff; }
     @media (prefers-color-scheme: dark) { :root { --ink:#e9efff; --quiet:#b1bdd8; --page:#131a2a; --paper:#1b2437; --line:#35415b; --soft:#252f50; --accent:#afc4ff; --button:#b1c6ff; --button-text:#142245; } }
@@ -37,12 +24,15 @@
     .primary { background:var(--button); border-color:var(--button); color:var(--button-text); }
     .primary:hover { filter:brightness(.92); background:var(--button); }
     :focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
-    .bar { background:var(--paper); border-bottom:1px solid var(--line); }
-    .toolbar { max-width:1680px; margin:auto; padding:.85rem clamp(1rem,3vw,2.5rem); display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+    html { scroll-padding-top:calc(var(--bar-height, 4rem) + .75rem); }
+    .bar { position:sticky; top:0; z-index:3; padding-top:env(safe-area-inset-top); background:var(--paper); border-bottom:1px solid var(--line); }
+    .toolbar { margin:auto; padding:.55rem clamp(.65rem,3vw,2.5rem); display:flex; align-items:center; justify-content:space-between; gap:.45rem .75rem; flex-wrap:wrap; }
     .brand { display:flex; align-items:center; gap:.65rem; font-weight:750; }
     .mark { display:grid; place-items:center; width:2rem; height:2rem; background:#263f80; color:#fff; border-radius:7px; font:700 .85rem ui-monospace,monospace; }
     .actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-    main { max-width:1680px; margin:auto; padding:clamp(1rem,3vw,2.5rem); }
+    main { --document-width:52rem; --workspace-width:76rem; margin:auto; padding:clamp(.75rem,3vw,2.5rem); }
+    main[data-width="wide"] { --document-width:72rem; --workspace-width:100rem; }
+    main[data-width="full"] { --document-width:100%; --workspace-width:100%; }
     .landing { margin:clamp(1rem,7vh,5rem) auto 0; max-width:680px; text-align:center; background:var(--paper); border:1px dashed var(--line); border-radius:20px; padding:clamp(2.5rem,7vw,5rem) 1.25rem; }
     .landing .mark { margin:auto; width:3.1rem; height:3.1rem; border-radius:12px; font-size:1.1rem; }
     .landing h1 { font-size:clamp(1.75rem,5vw,2.5rem); margin:.9rem 0 .3rem; line-height:1.2; letter-spacing:-.035em; }
@@ -50,9 +40,11 @@
     .landing .actions { justify-content:center; }
     .reading { display:grid; grid-template-columns:minmax(0,1fr) 13rem; gap:clamp(1rem,2vw,2rem); align-items:start; }
     .reading:has(nav[hidden]) { grid-template-columns:minmax(0,1fr); }
-    .paper { min-width:0; overflow-wrap:anywhere; padding:clamp(1.2rem,3vw,2.75rem); background:var(--paper); border:1px solid var(--line); border-radius:16px; }
-    .filename { font:600 .89rem ui-monospace,monospace; color:var(--quiet); padding-bottom:.9rem; border-bottom:1px solid var(--line); margin-bottom:1.6rem; }
-    article > :is(p,ul,ol,blockquote), .quick-block > p { max-width:76ch; }
+    .workspace { max-width:var(--workspace-width); margin-inline:auto; }
+    .workspace:not(.is-editing) .reading { max-width:calc(var(--document-width) + 15rem); margin-inline:auto; }
+    .workspace:not(.is-editing) .reading:has(nav[hidden]) { max-width:var(--document-width); }
+    .paper { min-width:0; overflow-wrap:anywhere; padding:clamp(1rem,3vw,2.75rem); background:var(--paper); border:1px solid var(--line); border-radius:16px; }
+    .filename { font:600 .89rem ui-monospace,monospace; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     article h1, article h2, article h3 { line-height:1.2; letter-spacing:-.025em; }
     article h1 { font-size:2.1rem; }
     article > :first-child { margin-top:0; }
@@ -70,15 +62,23 @@
     article .task { list-style:none; }
     .task input { margin-inline:-1.2em .35em; }
     .image-label { color:var(--quiet); font-style:italic; }
-    nav { position:sticky; top:1rem; max-height:85vh; overflow:auto; border-left:1px solid var(--line); padding-left:1rem; }
+    nav { position:sticky; top:calc(var(--bar-height, 4rem) + 1rem); max-height:calc(100dvh - var(--bar-height, 4rem) - 2rem); overflow:auto; border-left:1px solid var(--line); padding-left:1rem; }
     nav h2 { font-size:.95rem; margin:0 0 .35rem; }
     nav ol { padding:0; margin:0; list-style:none; }
     nav a { display:block; text-decoration:none; color:var(--quiet); font-size:.9rem; overflow-wrap:anywhere; }
     nav a:hover { text-decoration:underline; color:var(--accent); }
     .notice { margin:0 0 1rem; border:1px solid var(--line); background:var(--paper); border-radius:9px; padding:.7rem 1rem; }
-    .document-bar { margin:0 0 .85rem; }
-    .document-bar .filename { padding:0; margin:0 auto 0 0; border:0; }
-    .save-status { color:var(--quiet); font-size:.89rem; }
+    .document-bar { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:.45rem .6rem; flex-wrap:wrap; }
+    .document-name { flex:1 1 8rem; min-width:0; line-height:1.3; }
+    .save-status { display:block; color:var(--quiet); font-size:.75rem; }
+    .save-status:empty { display:none; }
+    .toolbar .actions { gap:.35rem; }
+    .toolbar :is(button,select,summary) { padding:.32rem .6rem; font-size:.9rem; }
+    .toolbar details { position:relative; }
+    .toolbar summary { display:list-item; list-style-position:inside; }
+    .menu { position:absolute; inset-inline-end:0; top:calc(100% + .45rem); min-width:11rem; max-height:min(55dvh,22rem); overflow:auto; display:grid; gap:.35rem; padding:.45rem; border:1px solid var(--line); border-radius:10px; background:var(--paper); box-shadow:0 .5rem 1.5rem #0002; }
+    .menu :is(button,a) { text-align:start; }
+    .inline-hint { margin:0 0 1rem; color:var(--quiet); font-size:.85rem; }
     .workspace.is-editing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; align-items:start; }
     .is-editing .reading { display:block; }
     .is-editing #outline { display:none; }
@@ -90,30 +90,27 @@
     textarea { display:block; width:100%; min-height:60vh; resize:vertical; padding:.85rem; border:1px solid var(--line); border-radius:9px; background:var(--page); color:var(--ink); font:1rem/1.55 ui-monospace,Consolas,monospace; tab-size:4; }
     .mobile-views { display:none; margin:0 0 .85rem; }
     .mobile-views [aria-pressed="true"] { background:var(--soft); border-color:var(--accent); }
-    body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    body { padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .document-actions { margin:0 0 .85rem; }
     .preview-follow { margin-left:auto; }
     article [data-source-start].current-block { outline:2px solid var(--accent); outline-offset:4px; border-radius:3px; }
-    .quick-block { position:relative; display:flow-root; }
-    .quick-block:first-child > :first-child { margin-top:0; }
-    .quick-action { display:none; font-size:.85rem; }
-    .quick-mode .quick-action { display:block; margin-top:.35rem; }
-    .quick-form { margin:.75rem 0; }
-    .quick-form textarea { min-height:8rem; margin:.35rem 0 .65rem; }
-    .quick-form .actions { justify-content:flex-end; }
+    [data-inline-edit] { border-radius:3px; }
+    .workspace:not(.is-editing) [data-inline-edit] { cursor:text; }
+    .inline-form { margin:.75rem 0; }
+    .inline-form label { color:var(--quiet); font-size:.85rem; }
+    .inline-form textarea { min-height:4rem; max-height:50dvh; margin:.25rem 0 .55rem; border-color:var(--accent); }
+    .inline-form .actions { justify-content:flex-end; }
     @media (min-width:851px) {
       .is-editing .paper { max-height:calc(var(--visible-height, 100dvh) * .73); overflow:auto; scroll-padding:1rem; }
     }
     @media (hover:hover) and (pointer:fine) {
-      .workspace:not(.is-editing) .quick-action { display:block; }
-      .workspace:not(.is-editing):not(.quick-mode) .quick-action { position:absolute; top:0; right:0; opacity:0; }
-      .workspace:not(.is-editing) .quick-block:hover > .quick-action, .workspace:not(.is-editing) .quick-action:focus-visible { opacity:1; }
+      .workspace:not(.is-editing) [data-inline-edit]:hover { outline:1px solid var(--line); outline-offset:5px; }
     }
     @media (pointer:coarse) {
       button, .action, select { min-height:44px; }
-      .quick-form textarea { min-height:0; height:clamp(4rem,calc(var(--visible-height, 100dvh) * .28),12rem); }
-      body.has-keyboard :is(.quick-form:focus-within .actions, .editor-panel:focus-within .format-toolbar) { position:fixed; inset-inline:0; bottom:var(--keyboard-inset); z-index:2; max-height:6.25rem; overflow:auto; margin:0; padding:.35rem max(.65rem,env(safe-area-inset-right)) .35rem max(.65rem,env(safe-area-inset-left)); background:var(--paper); border-top:1px solid var(--line); }
-      body.has-keyboard :is(.quick-form textarea, #editor) { scroll-margin-bottom:6.25rem; }
+      .toolbar summary { line-height:2rem; }
+      body.has-keyboard :is(.inline-form:focus-within .actions, .editor-panel:focus-within .format-toolbar) { position:fixed; inset-inline:0; bottom:var(--keyboard-inset); z-index:2; max-height:6.25rem; overflow:auto; margin:0; padding:.35rem max(.65rem,env(safe-area-inset-right)) .35rem max(.65rem,env(safe-area-inset-left)); background:var(--paper); border-top:1px solid var(--line); }
+      body.has-keyboard :is(.inline-form textarea, #editor) { scroll-margin-bottom:6.25rem; }
     }
     dialog { width:min(28rem,calc(100% - 2rem)); padding:1.25rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink); }
     dialog::backdrop { background:#0008; }
@@ -121,25 +118,54 @@
     dialog input { display:block; width:100%; margin:.25rem 0 .85rem; }
     dialog .actions { justify-content:flex-end; }
     #drag-overlay { position:fixed; inset:1rem; pointer-events:none; display:grid; place-items:center; background:var(--soft); color:var(--ink); border:2px dashed var(--accent); border-radius:18px; z-index:1; font-size:1.4rem; font-weight:700; }
-    @media (max-width:1050px) { .reading { display:block; } nav { display:none; } }
+    @media (max-width:1050px) {
+      .reading { display:block; }
+      nav { display:none; }
+      .workspace:not(.is-editing) .reading { max-width:var(--document-width); }
+    }
     @media (max-width:850px) {
-      .mobile-views { display:flex; position:sticky; top:env(safe-area-inset-top); z-index:1; padding:.35rem 0; background:var(--page); }
+      .mobile-views { display:flex; position:sticky; top:var(--bar-height, 4rem); z-index:1; padding:.35rem 0; background:var(--page); }
       .workspace.is-editing { display:block; }
       .is-editing[data-view="source"] .reading, .is-editing[data-view="preview"] .editor-panel { display:none; }
       .preview-label { display:none; }
-      article [data-source-start] { scroll-margin-top:4.5rem; }
     }
-    @media print { .bar, nav, .document-bar, .mobile-views, .notice, .editor-panel, .preview-label, .quick-action, .quick-form { display:none !important; } .workspace.is-editing, .workspace.is-editing[data-view] .reading { display:block; } main,.paper { padding:0; border:0; max-height:none !important; overflow:visible !important; } }
+    @media (max-width:650px) {
+      .document-bar { flex:1 0 100%; order:1; }
+      .document-name { flex-basis:4rem; }
+    }
+    @media (max-width:360px) { .brand-name { font-size:.85rem; } .toolbar :is(button,select,summary) { padding-inline:.41rem; } }
+    @media print { .bar, nav, .mobile-views, .notice, .editor-panel, .preview-label, .inline-hint, .inline-form { display:none !important; } .inline-form + [data-inline-edit][hidden], .workspace.is-editing, .workspace.is-editing[data-view] .reading { display:block !important; } main,.workspace,.paper { padding:0; border:0; max-width:none; max-height:none !important; overflow:visible !important; } }
   </style>
 </head>
 <body>
   <header class="bar">
     <div class="toolbar">
-      <div class="brand"><span class="mark" aria-hidden="true">MD</span> Markdown Viewer</div>
+      <div class="brand"><span class="mark" aria-hidden="true">MD</span><span class="brand-name">Markdown Editor</span></div>
+      <div class="document-bar" id="document-bar" hidden>
+        <div class="document-name">
+          <div class="filename" id="filename"></div>
+          <span class="save-status" id="save-status" role="status"></span>
+        </div>
+        <select id="document-width" aria-label="Document width" title="Document width">
+          <option value="reading">Reading</option>
+          <option value="wide">Wide</option>
+          <option value="full">Full</option>
+        </select>
+        <button type="button" id="edit" aria-controls="editor-panel">Source</button>
+        <button type="button" id="save" class="primary" hidden>Save</button>
+      </div>
       <div class="actions">
-        <a class="action" id="download" href="./index.html" download="viewer.html" hidden>Download HTML</a>
-        <button id="install" hidden>Install app</button>
         <button data-open class="primary">Open file</button>
+        <details id="more-actions" hidden>
+          <summary class="action">More</summary>
+          <div class="menu">
+            <button type="button" id="save-as" hidden>Save As</button>
+            <button type="button" id="download-markdown" hidden>Download Markdown</button>
+            <button type="button" id="share-markdown" hidden>Share Markdown</button>
+            <button type="button" id="install" hidden>Install app</button>
+            <a class="action" id="download" href="./index.html" download="markdown-editor.html" hidden>Download HTML</a>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -152,21 +178,10 @@
     </div>
     <section class="landing" id="landing" aria-labelledby="landing-title">
       <span class="mark" aria-hidden="true">MD</span>
-      <h1 id="landing-title">Read a Markdown file</h1>
+      <h1 id="landing-title">Open a Markdown file</h1>
       <p>Drop a .md or .markdown file here. It stays on your device.</p>
       <div class="actions"><button data-open class="primary">Choose file</button><button id="resume-draft" hidden>Resume draft</button><button id="sample">Try a sample</button></div>
-      <p id="ios-install-hint" hidden>In Safari, tap Share, then Add to Home Screen to install.</p>
     </section>
-    <div class="actions document-bar" id="document-bar" hidden>
-      <div class="filename" id="filename"></div>
-      <span class="save-status" id="save-status" role="status"></span>
-      <button type="button" id="edit" aria-controls="editor-panel">Edit</button>
-      <button type="button" id="quick-mode" aria-pressed="false">Edit block</button>
-      <button type="button" id="save" class="primary" hidden>Save</button>
-      <button type="button" id="save-as" hidden>Save As</button>
-      <button type="button" id="download-markdown" hidden>Download Markdown</button>
-      <button type="button" id="share-markdown" hidden>Share Markdown</button>
-    </div>
     <div class="actions mobile-views" id="mobile-views" role="group" aria-label="Editor view" hidden>
       <button type="button" data-view="source" aria-controls="editor-panel" aria-pressed="true">Markdown</button>
       <button type="button" data-view="preview" aria-controls="reading" aria-pressed="false">Preview</button>
@@ -197,12 +212,22 @@
       <div class="reading" id="reading">
         <div class="paper">
           <div class="preview-label" id="preview-label" hidden>Preview</div>
-          <article id="document" tabindex="-1" aria-labelledby="filename"></article>
+          <p class="inline-hint" id="inline-hint"></p>
+          <article id="document" tabindex="-1" aria-labelledby="filename" aria-describedby="inline-hint"></article>
         </div>
         <nav id="outline" aria-labelledby="outline-title" hidden><h2 id="outline-title">On this page</h2><ol></ol></nav>
       </div>
     </div>
   </main>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <h2 id="install-title">Install on iPhone or iPad</h2>
+    <ol>
+      <li>Open this page in Safari and tap <strong>Share</strong>. On some layouts, open Safari’s page menu first.</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, look under <strong>Edit Actions</strong>.</li>
+      <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+    </ol>
+    <form method="dialog"><div class="actions"><button class="primary">Done</button></div></form>
+  </dialog>
   <dialog id="link-dialog" aria-labelledby="link-title">
     <h2 id="link-title">Insert link</h2>
     <form method="dialog">
@@ -296,8 +321,12 @@ OTHER DEALINGS IN THE SOFTWARE.
     const supportedFile = /\.(md|markdown)$/i;
     const previewPane = article.closest('.paper');
     const followCursor = document.querySelector('#follow-cursor');
-    const quickMode = document.querySelector('#quick-mode');
     const shareMarkdown = document.querySelector('#share-markdown');
+    const install = document.querySelector('#install');
+    const downloadHtml = document.querySelector('#download');
+    const moreActions = document.querySelector('#more-actions');
+    const inlineHint = document.querySelector('#inline-hint');
+    const width = document.querySelector('#document-width');
     const resumeDraft = document.querySelector('#resume-draft');
     const canShareFile = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
     const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
@@ -313,17 +342,39 @@ OTHER DEALINGS IN THE SOFTWARE.
     let previewBlocks = [];
     let activeBlock;
     let syncedLine = -1;
-    let quickEdit;
+    let inlineEdit;
     let draftTimer;
     let sourceScroll;
+
+    try {
+      const storedWidth = localStorage.getItem('markdown-editor-width');
+      if (['reading', 'wide', 'full'].includes(storedWidth)) width.value = storedWidth;
+    } catch {}
+    const main = document.querySelector('main');
+    main.dataset.width = width.value;
+    width.addEventListener('change', () => {
+      main.dataset.width = width.value;
+      try { localStorage.setItem('markdown-editor-width', width.value); } catch {}
+    });
+    const bar = document.querySelector('.bar');
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--bar-height', `${bar.offsetHeight}px`);
+    }).observe(bar);
+    document.addEventListener('click', event => {
+      if (!moreActions.contains(event.target) || event.target.closest('.menu :is(button,a)')) moreActions.open = false;
+    });
+    moreActions.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !moreActions.open) return;
+      moreActions.open = false;
+      moreActions.querySelector('summary').focus();
+    });
 
     for (const type of ['fence', 'code_block']) {
       const render = parser.renderer.rules[type];
       parser.renderer.rules[type] = (tokens, index, options, env, renderer) => {
         const token = tokens[index];
         const [start, end] = token.map;
-        const quick = token.level === 0 ? ' data-quick-edit' : '';
-        return render(tokens, index, options, env, renderer).replace('<pre', `<pre data-source-start="${start}" data-source-end="${end}"${quick}`);
+        return render(tokens, index, options, env, renderer).replace('<pre', `<pre data-source-start="${start}" data-source-end="${end}"`);
       };
     }
 
@@ -391,13 +442,13 @@ OTHER DEALINGS IN THE SOFTWARE.
       const env = {};
       const tokens = parser.parse(text, env);
       for (const token of tokens) {
-        if (!token.map || token.nesting !== 1 || token.hidden) continue;
+        if (!token.map || token.nesting !== 1 && token.type !== 'hr' || token.hidden) continue;
         const [start, end] = token.map;
         token.attrSet('data-source-start', start);
         token.attrSet('data-source-end', end);
-        if (token.level === 0 && ['heading_open', 'paragraph_open'].includes(token.type)) token.attrSet('data-quick-edit', '');
       }
-      article.innerHTML = text.trim() ? parser.renderer.render(tokens, parser.options, env) : '<p>This file is empty.</p>';
+      article.innerHTML = text.trim() ? parser.renderer.render(tokens, parser.options, env) :
+        `<p data-source-start="0" data-source-end="${lineStarts.length}">This file is empty.</p>`;
       for (const table of article.querySelectorAll('table')) {
         const wrapper = document.createElement('div');
         wrapper.className = 'table-wrap';
@@ -440,25 +491,22 @@ OTHER DEALINGS IN THE SOFTWARE.
       previewBlocks = Array.from(article.querySelectorAll('[data-source-start]'), node => ({
         node, start: Number(node.dataset.sourceStart), end: Number(node.dataset.sourceEnd), key: `${node.tagName}:${node.dataset.sourceStart}`
       })).sort((a, b) => a.end - a.start - (b.end - b.start));
-      for (const node of article.querySelectorAll(':scope > [data-quick-edit]')) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'quick-block';
-        const action = document.createElement('button');
-        action.type = 'button';
-        action.className = 'quick-action';
-        action.textContent = 'Edit block';
-        action.setAttribute('aria-label', `Edit ${node.matches('pre') ? 'code block' : node.matches('h1,h2,h3,h4,h5,h6') ? 'heading' : 'paragraph'}`);
-        action.addEventListener('click', () => startQuickEdit(node, action));
-        node.before(wrapper);
-        wrapper.append(node, action);
-        action.hidden = editing;
+      for (const node of article.querySelectorAll(':scope > [data-source-start], :scope > .table-wrap')) {
+        const source = node.matches('.table-wrap') ? node.firstElementChild : node;
+        node.dataset.inlineEdit = source.dataset.sourceStart;
+        node.dataset.inlineEnd = source.dataset.sourceEnd;
+        node.tabIndex = editing ? -1 : 0;
       }
       previewPane.scrollTop = scrollTop;
       syncPreview();
     }
 
     function isDirty() {
-      return !!current && (editor.value !== current.savedSource || quickEdit && quickEdit.field.value !== quickEdit.original);
+      return !!current && (editor.value !== current.savedSource || inlineEdit && inlineEdit.field.value !== inlineEdit.original);
+    }
+
+    function updateMoreActions() {
+      moreActions.hidden = [saveAs, downloadMarkdown, shareMarkdown, install, downloadHtml].every(action => action.hidden);
     }
 
     function updateSaveControls(message = '') {
@@ -472,15 +520,17 @@ OTHER DEALINGS IN THE SOFTWARE.
       downloadMarkdown.hidden = !visible || !hasHandle && !canSaveAs;
       shareMarkdown.hidden = !current || !canShareFile && !navigator.clipboard?.writeText;
       shareMarkdown.textContent = canShareFile ? 'Share Markdown' : 'Copy Markdown';
-      save.disabled = saving || !!quickEdit || hasHandle && !dirty;
-      saveAs.disabled = downloadMarkdown.disabled = shareMarkdown.disabled = saving || !!quickEdit;
+      save.disabled = saving || hasHandle && !dirty;
+      saveAs.disabled = downloadMarkdown.disabled = shareMarkdown.disabled = saving;
       saveStatus.textContent = message || (dirty ? 'Unsaved changes' : '');
+      updateMoreActions();
     }
 
     function setFilename(name) {
       current.name = name;
-      document.title = `${name} · Markdown Viewer`;
-      document.querySelector('#filename').textContent = name;
+      document.title = `${name} · Markdown Editor`;
+      const filename = document.querySelector('#filename');
+      filename.textContent = filename.title = name;
     }
 
     function setEditorView(view) {
@@ -507,16 +557,15 @@ OTHER DEALINGS IN THE SOFTWARE.
     function setEditing(active) {
       editing = active;
       workspace.classList.toggle('is-editing', active);
-      edit.textContent = active ? 'Read' : 'Edit';
+      edit.textContent = active ? 'Read' : 'Source';
       edit.setAttribute('aria-expanded', String(active));
       document.querySelector('#editor-panel').hidden = !active;
       document.querySelector('#preview-label').hidden = !active;
       previewPane.tabIndex = active ? 0 : -1;
       document.querySelector('#follow-controls').hidden = !active;
       mobileViews.hidden = !active;
-      quickMode.hidden = active;
-      setQuickMode(false);
-      for (const action of article.querySelectorAll('.quick-action')) action.hidden = active;
+      inlineHint.hidden = active;
+      for (const node of article.querySelectorAll('[data-inline-edit]')) node.tabIndex = active ? -1 : 0;
       if (!active) {
         activeBlock?.node.classList.remove('current-block');
         activeBlock = undefined;
@@ -532,7 +581,7 @@ OTHER DEALINGS IN THE SOFTWARE.
       clearTimeout(previewTimer);
       clearTimeout(draftTimer);
       if (isDirty()) forgetDraft(current.draftId);
-      closeQuickEdit(false);
+      closeInlineEdit(false);
       report();
       current = { savedSource: source, encoding: 'utf-8', newline: '\n', draftId: `${Date.now()}-${Math.random()}`, ...format };
       editor.value = source;
@@ -575,85 +624,112 @@ OTHER DEALINGS IN THE SOFTWARE.
       return { file: await handle.getFile(), handle: typeof handle.createWritable === 'function' ? handle : undefined };
     }
 
-    function setQuickMode(active) {
-      workspace.classList.toggle('quick-mode', active);
-      quickMode.setAttribute('aria-pressed', String(active));
+    const touchEditor = matchMedia('(pointer:coarse)');
+    function updateInlineHint() {
+      inlineHint.textContent = touchEditor.matches ? 'Tap a block to edit it here.'
+        : 'Click a block to edit it. Select rendered text and press Enter to edit the selection.';
     }
+    touchEditor.addEventListener('change', updateInlineHint);
+    updateInlineHint();
 
-    quickMode.addEventListener('click', () => {
-      if (quickEdit) return;
-      setQuickMode(!workspace.classList.contains('quick-mode'));
-    });
     article.addEventListener('click', event => {
-      if (!workspace.classList.contains('quick-mode') || !matchMedia('(pointer:coarse)').matches
-          || event.target.closest('a,button,form') || window.getSelection()?.toString()) return;
-      const wrapper = event.target.closest('.quick-block');
-      if (wrapper) startQuickEdit(wrapper.querySelector('[data-quick-edit]'), wrapper.querySelector('.quick-action'));
+      if (event.target.closest('a[href],button,input,form') || !window.getSelection()?.isCollapsed) return;
+      const node = event.target.closest('[data-inline-edit]');
+      if (node) startInlineEdit(node);
+    });
+    article.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || event.target.closest('a[href],button,input,form')) return;
+      const selection = window.getSelection();
+      const node = event.target.closest('[data-inline-edit]') || selection?.anchorNode?.parentElement?.closest('[data-inline-edit]');
+      if (!node || editing || saving || inlineEdit) return;
+      event.preventDefault();
+      const selected = node.contains(selection?.anchorNode) && node.contains(selection?.focusNode) ? selection.toString() : '';
+      startInlineEdit(node, selected);
     });
 
-    function closeQuickEdit(restoreFocus) {
-      if (!quickEdit) return;
-      const { node, action, form } = quickEdit;
-      quickEdit = undefined;
+    function closeInlineEdit(restoreFocus) {
+      if (!inlineEdit) return;
+      const { node, form } = inlineEdit;
+      inlineEdit = undefined;
       form.remove();
-      node.hidden = action.hidden = false;
-      if (restoreFocus) action.focus({ preventScroll: true });
+      node.hidden = false;
+      if (restoreFocus) node.focus({ preventScroll: true });
     }
 
-    function startQuickEdit(node, action) {
-      if (editing || saving || quickEdit) return;
-      const line = Number(node.dataset.sourceStart);
+    function applyInlineEdit(restoreFocus = false) {
+      if (!inlineEdit) return;
+      const { field, original, start, end, line } = inlineEdit;
+      const replacement = field.value;
+      closeInlineEdit(restoreFocus && replacement === original);
+      if (replacement !== original) {
+        editor.setRangeText(replacement, start, end, 'select');
+        renderPreview(editor.value);
+        if (restoreFocus) {
+          const block = article.querySelector(`[data-inline-edit="${line}"]`) || article;
+          block.focus({ preventScroll: true });
+          block.scrollIntoView({ block: 'nearest' });
+        }
+      }
+      updateSaveControls();
+      current.draftUpdatedAt = Date.now();
+      persistDraft();
+    }
+
+    function startInlineEdit(node, selected = '') {
+      if (editing || saving || inlineEdit) return;
+      const line = Number(node.dataset.inlineEdit);
       const start = lineStarts[line];
-      const next = lineStarts[Number(node.dataset.sourceEnd)];
+      const next = lineStarts[Number(node.dataset.inlineEnd)];
       const end = next === undefined ? editor.value.length : next - 1;
       const original = editor.value.slice(start, end);
       const form = document.createElement('form');
-      form.className = 'quick-form';
-      form.innerHTML = '<label for="quick-source">Block Markdown</label><textarea id="quick-source" spellcheck="false"></textarea><div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Apply</button></div>';
+      form.className = 'inline-form';
+      form.innerHTML = '<label for="inline-source">Markdown source</label><textarea id="inline-source" spellcheck="false"></textarea><div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Apply</button></div>';
       const field = form.querySelector('textarea');
       field.value = original;
-      quickEdit = { field, original, start, end, node, action, form };
-      node.hidden = action.hidden = true;
+      const match = selected ? original.indexOf(selected) : -1;
+      const exactSelection = match >= 0 && original.indexOf(selected, match + 1) < 0;
+      if (selected && !exactSelection) form.querySelector('label').textContent = 'Select the text to replace in the Markdown source.';
+      field.rows = Math.max(2, Math.min(12, Number(node.dataset.inlineEnd) - line));
+      inlineEdit = { field, original, start, end, line, node, form };
+      node.hidden = true;
       node.before(form);
       field.addEventListener('input', () => {
         updateSaveControls();
         queueDraft();
       });
       const cancel = () => {
-        closeQuickEdit(true);
+        closeInlineEdit(true);
         updateSaveControls();
         current.draftUpdatedAt = Date.now();
         persistDraft();
       };
       form.querySelector('button').addEventListener('click', cancel);
       form.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing) return;
-        event.preventDefault();
-        cancel();
+        if (event.isComposing) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          cancel();
+        } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          applyInlineEdit(true);
+        }
       });
       form.addEventListener('submit', event => {
         event.preventDefault();
-        const replacement = field.value;
-        closeQuickEdit(replacement === original);
-        if (replacement !== original) {
-          editor.setRangeText(replacement, start, end, 'select');
-          renderPreview(editor.value);
-          const block = previewBlocks.find(entry => entry.start === line)?.node;
-          const target = block?.closest('.quick-block')?.querySelector('button') || article;
-          target.focus({ preventScroll: true });
-          block?.scrollIntoView({ block: 'nearest' });
-        }
-        updateSaveControls();
-        current.draftUpdatedAt = Date.now();
-        persistDraft();
+        applyInlineEdit(true);
       });
+      window.getSelection()?.removeAllRanges();
       field.focus();
-      field.setSelectionRange(0, 0);
+      if (exactSelection) field.setSelectionRange(match, match + selected.length);
+      else field.setSelectionRange(0, 0);
       updateSaveControls();
     }
 
     let draftDatabase;
-    const draftKey = new URL('./', location.href).pathname;
+    const appPath = new URL('./', location.href).pathname;
+    // Keep browser drafts accessible after the GitHub Pages project URL changes.
+    const draftKey = location.hostname === 'redteamgit.github.io' && appPath === '/Markdown-Editor-PWA/' ? '/markdown-viewer/' : appPath;
     const draftChannel = !portable && 'BroadcastChannel' in window ? new BroadcastChannel(`markdown-viewer-drafts:${draftKey}`) : null;
 
     function openDraftDatabase() {
@@ -712,7 +788,7 @@ OTHER DEALINGS IN THE SOFTWARE.
         forgetDraft(current.draftId);
         return;
       }
-      const source = quickEdit ? editor.value.slice(0, quickEdit.start) + quickEdit.field.value + editor.value.slice(quickEdit.end) : editor.value;
+      const source = inlineEdit ? editor.value.slice(0, inlineEdit.start) + inlineEdit.field.value + editor.value.slice(inlineEdit.end) : editor.value;
       const { name, encoding, newline, bom, draftId, draftUpdatedAt } = current;
       void writeDraft({ name, source, encoding, newline, bom, draftId, draftUpdatedAt }, draftId);
     }
@@ -781,6 +857,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
     async function saveDocument(pickDestination) {
       if (saving || !current) return;
+      applyInlineEdit();
       const source = editor.value;
       saving = true;
       updateSaveControls('Saving…');
@@ -821,6 +898,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     function downloadDocument() {
+      applyInlineEdit();
       try {
         const bytes = exportBytes(editor.value);
         const url = URL.createObjectURL(new Blob([bytes], { type: 'text/markdown' }));
@@ -843,7 +921,8 @@ OTHER DEALINGS IN THE SOFTWARE.
     saveAs.addEventListener('click', () => void saveDocument(true));
 
     shareMarkdown.addEventListener('click', async () => {
-      if (!current || quickEdit || saving) return;
+      if (!current || saving) return;
+      applyInlineEdit();
       try {
         const bytes = exportBytes(editor.value);
         if (canShareFile) {
@@ -867,11 +946,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     });
 
     edit.addEventListener('click', () => {
-      if (quickEdit && quickEdit.field.value !== quickEdit.original && !window.confirm('Discard changes to this block?')) return;
-      if (quickEdit) {
-        closeQuickEdit(false);
-        queueDraft();
-      }
+      applyInlineEdit();
       setEditing(!editing);
       if (editing) {
         setEditorView('source');
@@ -1040,7 +1115,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     });
     window.addEventListener('keydown', event => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's'
-          || !current || !editing && !isDirty() || linkDialog.open) return;
+          || !current || !editing && !isDirty() || linkDialog.open || document.querySelector('#install-dialog').open) return;
       event.preventDefault();
       const button = event.shiftKey && !saveAs.hidden ? saveAs : save;
       button.click();
@@ -1120,7 +1195,6 @@ OTHER DEALINGS IN THE SOFTWARE.
       if (appleMobile) {
         input.removeAttribute('accept');
         for (const button of document.querySelectorAll('[data-open]')) button.textContent = 'Open from Files';
-        document.querySelector('#ios-install-hint').hidden = portable || standalone;
       }
       const viewport = window.visualViewport;
       if (!viewport) return;
@@ -1184,22 +1258,32 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     if (!portable) {
-      document.querySelector('#download').hidden = standalone;
+      downloadHtml.hidden = standalone;
+      const installDialog = document.querySelector('#install-dialog');
+      install.hidden = standalone || !appleMobile || !window.isSecureContext || window.top !== window;
+      updateMoreActions();
       if ('serviceWorker' in navigator) checkForAppUpdates().catch(error => console.warn(error));
-      const install = document.querySelector('#install');
       let installPrompt;
       window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();
         installPrompt = event;
         install.hidden = false;
+        updateMoreActions();
       });
       install.addEventListener('click', async () => {
-        if (!installPrompt) return;
+        if (!installPrompt) {
+          if (appleMobile) installDialog.showModal();
+          return;
+        }
         await installPrompt.prompt();
         installPrompt = null;
-        install.hidden = true;
+        install.hidden = !appleMobile;
+        updateMoreActions();
       });
-      window.addEventListener('appinstalled', () => { install.hidden = true; });
+      window.addEventListener('appinstalled', () => {
+        install.hidden = true;
+        updateMoreActions();
+      });
     }
   </script>
 </body>
