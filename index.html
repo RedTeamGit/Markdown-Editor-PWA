@@ -28,6 +28,7 @@
     .bar { position:sticky; top:0; z-index:3; padding-top:env(safe-area-inset-top); background:var(--paper); border-bottom:1px solid var(--line); }
     .toolbar { margin:auto; padding:.55rem clamp(.65rem,3vw,2.5rem); display:flex; align-items:center; justify-content:space-between; gap:.45rem .75rem; flex-wrap:wrap; }
     .brand { display:flex; align-items:center; gap:.65rem; font-weight:750; }
+    .app-version { color:var(--quiet); font-size:.75rem; font-weight:600; }
     .mark { display:grid; place-items:center; width:2rem; height:2rem; background:#263f80; color:#fff; border-radius:7px; font:700 .85rem ui-monospace,monospace; }
     .actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
     main { --document-width:52rem; --workspace-width:76rem; margin:auto; padding:clamp(.75rem,3vw,2.5rem); }
@@ -153,7 +154,7 @@
 <body>
   <header class="bar">
     <div class="toolbar">
-      <div class="brand"><span class="mark" aria-hidden="true">MD</span><span class="brand-name">Markdown Editor</span></div>
+      <div class="brand"><span class="mark" aria-hidden="true">MD</span><span class="brand-name">Markdown Editor</span><span class="app-version" id="app-version" title="App version">v11</span></div>
       <div class="document-bar" id="document-bar" hidden>
         <div class="document-name">
           <div class="filename" id="filename"></div>
@@ -177,6 +178,7 @@
             <button type="button" id="save-as" hidden>Save As</button>
             <button type="button" id="download-markdown" hidden>Download Markdown</button>
             <button type="button" id="share-markdown" hidden>Share Markdown</button>
+            <button type="button" id="check-updates" hidden>Check for updates</button>
             <button type="button" id="reload-menu" hidden>Reload app</button>
             <button type="button" id="install" hidden>Install app</button>
             <a class="action" id="download" href="./index.html" download="markdown-editor.html" hidden>Download HTML</a>
@@ -189,7 +191,7 @@
     <input id="file-input" type="file" accept=".md,.markdown,text/markdown" hidden>
     <p id="notice" class="notice" role="alert" hidden></p>
     <div id="update-notice" class="notice actions" hidden>
-      <span role="status">An app update is ready.</span>
+      <span id="update-status" role="status"></span>
       <button id="reload-app" type="button">Reload app</button>
     </div>
     <section class="landing" id="landing" aria-labelledby="landing-title">
@@ -234,15 +236,15 @@
         <nav id="outline" aria-labelledby="outline-title" hidden><h2 id="outline-title">On this page</h2><ol></ol></nav>
       </div>
       <aside class="block-editor" id="block-editor" aria-labelledby="block-editor-title" hidden>
-        <header><h2 id="block-editor-title">Edit selected text</h2></header>
+        <header><h2 id="block-editor-title">Edit Markdown</h2></header>
         <div class="block-editor-content">
-          <div class="actions format-toolbar" id="selection-format" role="group" aria-label="Selection formatting">
+          <div class="actions format-toolbar" id="selection-format" role="group" aria-label="Inline formatting">
             <button type="button" data-format="bold" aria-pressed="false"><strong>Bold</strong></button>
             <button type="button" data-format="italic" aria-pressed="false"><em>Italic</em></button>
             <button type="button" data-format="code" aria-pressed="false">Code</button>
             <button type="button" data-format="link" aria-pressed="false">Link</button>
           </div>
-          <label for="selection-source">Selected text</label>
+          <label for="selection-source">Markdown</label>
           <textarea class="selection-source" id="selection-source" rows="6"></textarea>
         </div>
         <p class="block-editor-status" id="block-editor-status" role="status"></p>
@@ -361,6 +363,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     const reloadFile = document.querySelector('#reload-file');
     const reloadMenu = document.querySelector('#reload-menu');
     const reloadUpdate = document.querySelector('#reload-app');
+    const checkUpdates = document.querySelector('#check-updates');
     const downloadMarkdown = document.querySelector('#download-markdown');
     const saveStatus = document.querySelector('#save-status');
     const mobileViews = document.querySelector('#mobile-views');
@@ -554,6 +557,10 @@ OTHER DEALINGS IN THE SOFTWARE.
       previewBlocks = Array.from(article.querySelectorAll('[data-source-start]'), node => ({
         node, start: Number(node.dataset.sourceStart), end: Number(node.dataset.sourceEnd), key: `${node.tagName}:${node.dataset.sourceStart}`
       })).sort((a, b) => a.end - a.start - (b.end - b.start));
+      for (const block of article.querySelectorAll(':scope > [data-source-start], :scope > .table-wrap')) {
+        block.dataset.inlineBlock = '';
+        block.tabIndex = editing ? -1 : 0;
+      }
       previewPane.scrollTop = scrollTop;
       syncPreview();
     }
@@ -563,7 +570,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     function updateMoreActions() {
-      moreActions.hidden = [saveAs, downloadMarkdown, shareMarkdown, reloadMenu, install, downloadHtml].every(action => action.hidden);
+      moreActions.hidden = [saveAs, downloadMarkdown, shareMarkdown, checkUpdates, reloadMenu, install, downloadHtml].every(action => action.hidden);
     }
 
     function updateSaveControls(message = '') {
@@ -626,6 +633,7 @@ OTHER DEALINGS IN THE SOFTWARE.
       document.querySelector('#follow-controls').hidden = !active;
       mobileViews.hidden = !active;
       inlineHint.hidden = active;
+      for (const block of article.querySelectorAll('[data-inline-block]')) block.tabIndex = active ? -1 : 0;
       if (!active) {
         activeBlock?.node.classList.remove('current-block');
         activeBlock = undefined;
@@ -760,7 +768,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     const touchEditor = matchMedia('(pointer:coarse)');
-    inlineHint.textContent = 'Select text, then choose Edit.';
+    inlineHint.textContent = 'Click or tap a block to edit it. For a smaller edit, select text and choose Edit.';
 
     function hideSelectionTools() {
       selectedText = undefined;
@@ -800,6 +808,27 @@ OTHER DEALINGS IN THE SOFTWARE.
     });
     selectionTools.addEventListener('mousedown', event => event.preventDefault());
     document.querySelector('#edit-selection').addEventListener('click', startSelectedEdit);
+    article.addEventListener('click', editPreviewBlock);
+    article.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) editPreviewBlock(event);
+    });
+
+    function editPreviewBlock(event) {
+      if (editing || saving || reloading || event.target.closest('a[href], input, button, select, textarea')) return;
+      const selection = window.getSelection();
+      if (selection?.rangeCount && !selection.isCollapsed
+          && article.contains(selection.anchorNode) && article.contains(selection.focusNode)) return;
+      const block = event.target.closest('[data-inline-block]');
+      if (!block) return;
+      event.preventDefault();
+      const source = block.matches('.table-wrap') ? block.firstElementChild : block;
+      const start = lineStarts[Number(source.dataset.sourceStart)];
+      const nextLine = lineStarts[Number(source.dataset.sourceEnd)];
+      const end = nextLine === undefined ? editor.value.length : nextLine - 1;
+      const range = document.createRange();
+      range.selectNodeContents(block);
+      openInlineEditor({ start, end, formats: [] }, range, block);
+    }
 
     function occurrences(text, part) {
       const offsets = [];
@@ -957,20 +986,24 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     function startSelectedEdit() {
-      if (!selectedText || saving || editing) return;
-      if (hasBlockDraft()) {
-        blockStatus.textContent = 'Apply or cancel the current edit before starting another.';
-        return;
-      }
+      if (!selectedText || saving || editing || reloading) return;
       const range = selectedText;
       const offsets = selectionOffsets(range);
       if (!offsets) {
         report('This selection crosses Markdown syntax that cannot be edited safely here. Choose Source to edit it.');
         return;
       }
-      const { start, end } = offsets;
+      openInlineEditor(offsets, range);
+    }
+
+    function openInlineEditor({ start, end, formats }, range, block) {
+      if (hasBlockDraft()) {
+        blockStatus.textContent = 'Apply or cancel the current edit before starting another.';
+        return;
+      }
       const original = editor.value.slice(start, end);
-      inlineEdit = { start, end, original, formats: offsets.formats };
+      inlineEdit = { start, end, original, formats };
+      document.querySelector('#block-editor-title').textContent = block ? 'Edit block' : 'Edit selected text';
       if (window.CSS?.highlights && typeof Highlight === 'function') {
         CSS.highlights.set('editing-selection', new Highlight(range));
       }
@@ -1695,25 +1728,79 @@ OTHER DEALINGS IN THE SOFTWARE.
 
     async function checkForAppUpdates() {
       const workers = navigator.serviceWorker;
-      let previous = workers.controller;
-      workers.addEventListener('controllerchange', () => {
-        const active = workers.controller;
-        if (previous && active && active !== previous) {
-          document.querySelector('#update-notice').hidden = false;
-        }
-        previous = active;
-      });
-      const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
-      let lastCheck = 0;
-      function check() {
-        if (document.hidden || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
-        lastCheck = Date.now();
-        registration.update().catch(error => console.warn('App update check failed.', error));
+      const versionLabel = document.querySelector('#app-version').textContent;
+      const version = Number(versionLabel.slice(1));
+      const updateNotice = document.querySelector('#update-notice');
+      const updateStatus = document.querySelector('#update-status');
+      let availableVersion = version;
+
+      function showStatus(message) {
+        updateStatus.textContent = message;
+        reloadUpdate.hidden = availableVersion <= version;
+        updateNotice.hidden = false;
       }
-      window.addEventListener('focus', check);
-      window.addEventListener('online', check);
-      document.addEventListener('visibilitychange', check);
-      window.setInterval(check, 15 * 60_000);
+
+      async function readActiveVersion() {
+        const worker = workers.controller;
+        if (!worker) return;
+        const reportedVersion = await new Promise(resolve => {
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => {
+            channel.port1.close();
+            resolve();
+          }, 1000);
+          channel.port1.onmessage = ({ data }) => {
+            clearTimeout(timer);
+            channel.port1.close();
+            resolve(data);
+          };
+          worker.postMessage('app-version', [channel.port2]);
+        });
+        if (Number.isInteger(reportedVersion) && reportedVersion > availableVersion) {
+          availableVersion = reportedVersion;
+          showStatus(`Update v${availableVersion} is ready. You’re running ${versionLabel}.`);
+        }
+      }
+
+      workers.addEventListener('controllerchange', () => void readActiveVersion().catch(console.warn));
+      const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
+      checkUpdates.hidden = false;
+      updateMoreActions();
+      let lastCheck = 0;
+
+      async function check(manual = false) {
+        if (checkUpdates.disabled || !manual && (document.hidden || !navigator.onLine || Date.now() - lastCheck < 60_000)) return;
+        if (manual && availableVersion > version) {
+          showStatus(`Update v${availableVersion} is ready. You’re running ${versionLabel}.`);
+          return;
+        }
+        if (manual) showStatus(`Checking for updates… You’re running ${versionLabel}.`);
+        lastCheck = Date.now();
+        checkUpdates.disabled = true;
+        try {
+          await registration.update();
+          await readActiveVersion();
+          if (manual && availableVersion <= version) {
+            showStatus(registration.installing ? 'An app update is being installed.' : `No update found. You’re running ${versionLabel}.`);
+          }
+        } catch (error) {
+          if (manual && availableVersion <= version) showStatus(`Couldn’t check for updates. You’re running ${versionLabel}.`);
+          console.warn('App update check failed.', error);
+        } finally {
+          checkUpdates.disabled = false;
+        }
+      }
+      checkUpdates.addEventListener('click', () => void check(true));
+      const checkInBackground = () => void check();
+      window.addEventListener('focus', checkInBackground);
+      window.addEventListener('online', () => {
+        lastCheck = 0;
+        checkInBackground();
+      });
+      document.addEventListener('visibilitychange', checkInBackground);
+      window.setInterval(checkInBackground, 15 * 60_000);
+      await readActiveVersion();
+      checkInBackground();
     }
 
     if (!portable) {
