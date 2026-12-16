@@ -1,17 +1,30 @@
 const scope = self.registration.scope;
 const prefix = `markdown-viewer:${scope}:`;
-const cacheName = `${prefix}v7`;
+const version = 15;
+const cacheName = `${prefix}v${version}`;
 const sharesName = `markdown-viewer-shares:${scope}`;
 const url = path => new URL(path, scope).href;
 const viewer = url('index.html');
-const assets = [viewer, url('manifest.webmanifest'), url('icon-192.png'), url('icon-512.png')];
+const assets = [url('manifest.webmanifest'), url('icon-192.png'), url('icon-512.png')];
+
+async function shellVersion(response) {
+  const html = await response.clone().text();
+  return Number(html.match(/id="app-version"[^>]*>v(\d+)</)?.[1]);
+}
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
+    const shell = await fetch(`${viewer}?build=${version}`, { cache: 'reload' });
+    if (!shell.ok || await shellVersion(shell) !== version) throw new Error(`App shell v${version} is unavailable.`);
     const cache = await caches.open(cacheName);
     await cache.addAll(assets.map(asset => new Request(asset, { cache: 'reload' })));
+    await cache.put(viewer, shell);
     await self.skipWaiting();
   })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'app-version') event.ports[0]?.postMessage(version);
 });
 
 self.addEventListener('activate', event => {
@@ -63,8 +76,8 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(cacheName);
       try {
         const response = await fetch(request, { cache: 'no-cache' });
-        if (response.ok && !response.redirected) await cache.put(viewer, response.clone());
-        return response;
+        if (response.ok && (response.redirected || await shellVersion(response) >= version)) return response;
+        return await cache.match(viewer) || response;
       } catch {
         return await cache.match(viewer) || Response.error();
       }
