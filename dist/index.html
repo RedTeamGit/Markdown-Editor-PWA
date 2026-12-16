@@ -80,6 +80,7 @@
     .menu { position:absolute; inset-inline-end:0; top:calc(100% + .45rem); min-width:11rem; max-height:min(55dvh,22rem); overflow:auto; display:grid; gap:.35rem; padding:.45rem; border:1px solid var(--line); border-radius:10px; background:var(--paper); box-shadow:0 .5rem 1.5rem #0002; }
     .menu :is(button,a) { text-align:start; }
     .workspace.is-editing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; align-items:start; }
+    .workspace.is-editing:has(.editor-panel[hidden]) { grid-template-columns:minmax(0,1fr); }
     .is-editing .reading { display:block; min-width:0; }
     .is-editing[data-swapped="true"] .editor-panel { order:1; }
     .is-editing #outline { display:none; }
@@ -135,7 +136,7 @@
 <body>
   <header class="bar">
     <div class="toolbar">
-      <div class="brand"><span class="mark" aria-hidden="true">MD</span><span class="brand-name">Markdown Editor</span><span class="app-version" id="app-version" title="App version">v15</span></div>
+      <div class="brand"><span class="mark" aria-hidden="true">MD</span><span class="brand-name">Markdown Editor</span><span class="app-version" id="app-version" title="App version">v16</span></div>
       <div class="document-bar" id="document-bar" hidden>
         <div class="document-name">
           <div class="filename" id="filename"></div>
@@ -212,6 +213,7 @@
           <button type="button" data-view="source" aria-controls="editor-panel" aria-pressed="true">Markdown</button>
           <button type="button" data-view="preview" aria-controls="reading" aria-pressed="false">Formatted</button>
         </div>
+        <button type="button" id="toggle-source" aria-controls="editor-panel" aria-expanded="true">Hide source</button>
         <button type="button" id="swap-panes" aria-pressed="false">⇄ Swap panes</button>
         <button type="button" id="follow-cursor" aria-pressed="true">Follow cursor</button>
       </div>
@@ -356,6 +358,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     const editor = document.querySelector('#editor');
     const addColumn = document.querySelector('#add-column');
     const workspace = document.querySelector('#workspace');
+    const editorPanel = document.querySelector('#editor-panel');
     const edit = document.querySelector('#edit');
     const save = document.querySelector('#save');
     const saveAs = document.querySelector('#save-as');
@@ -572,6 +575,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     }
 
     function setEditorView(view, focus = false) {
+      if (!sourceOpen) view = 'preview';
       workspace.dataset.view = view;
       for (const button of mobileViews.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.view === view));
@@ -588,7 +592,7 @@ OTHER DEALINGS IN THE SOFTWARE.
       workspace.classList.toggle('is-editing', active);
       edit.textContent = active ? 'Read view' : 'Edit document';
       edit.setAttribute('aria-expanded', String(active));
-      document.querySelector('#editor-panel').hidden = !active;
+      updateSourceControls();
       document.querySelector('#preview-label').hidden = !active;
       document.querySelector('#editor-controls').hidden = !active;
       article.contentEditable = String(active);
@@ -612,17 +616,15 @@ OTHER DEALINGS IN THE SOFTWARE.
       editor.setSelectionRange(0, 0);
       editor.scrollTop = 0;
       setFilename(name);
-      activePane = 'source';
       undoEdits.length = redoEdits.length = 0;
       editGroup = undefined;
       lastEdit = { value: source, start: 0, end: 0 };
       setEditing(true);
-      setEditorView('source');
       document.querySelector('#landing').hidden = true;
       document.querySelector('#document-bar').hidden = false;
       workspace.hidden = false;
       window.scrollTo(0, 0);
-      focusSource();
+      setEditorView('source', true);
       return true;
     }
 
@@ -702,6 +704,9 @@ OTHER DEALINGS IN THE SOFTWARE.
     const sourceMirror = document.querySelector('#source-mirror');
     const peerCaret = document.querySelector('#peer-caret');
     const swapPanes = document.querySelector('#swap-panes');
+    const toggleSource = document.querySelector('#toggle-source');
+    const narrowEditor = matchMedia('(max-width:660px)');
+    let sourceOpen = true;
     let activePane = 'source';
     let composing = false;
     let lastEdit;
@@ -709,6 +714,24 @@ OTHER DEALINGS IN THE SOFTWARE.
     let mirrorValue;
     const undoEdits = [];
     const redoEdits = [];
+
+    try { sourceOpen = localStorage.getItem('markdown-editor-source-open') !== 'false'; } catch {}
+
+    function updateSourceControls() {
+      editorPanel.hidden = !editing || !sourceOpen;
+      toggleSource.textContent = sourceOpen ? 'Hide source' : 'Show source';
+      toggleSource.setAttribute('aria-expanded', String(sourceOpen));
+      mobileViews.hidden = swapPanes.hidden = followCursor.hidden = !sourceOpen;
+    }
+
+    toggleSource.addEventListener('click', () => {
+      sourceOpen = !sourceOpen;
+      updateSourceControls();
+      try { localStorage.setItem('markdown-editor-source-open', String(sourceOpen)); } catch {}
+      if (!sourceOpen) setEditorView('preview', activePane === 'source');
+      else if (narrowEditor.matches) setEditorView('source', true);
+      else syncPanes();
+    });
 
     try { workspace.dataset.swapped = localStorage.getItem('markdown-editor-swapped') === 'true'; } catch {}
     swapPanes.setAttribute('aria-pressed', String(workspace.dataset.swapped === 'true'));

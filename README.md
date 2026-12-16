@@ -6,7 +6,7 @@ For a portable offline copy, download [`dist/index.html`](dist/index.html) and o
 
 ## Edit a document
 
-- Open or drop a Markdown file, choose **New document**, or choose **Try a sample**. Type in **Markdown source** on the left or edit the document directly in **Formatted editor** on the right. Both panes update as you work. Use **Swap panes** to reverse their positions.
+- Open or drop a Markdown file, choose **New document**, or choose **Try a sample**. Type in **Markdown source** on the left or edit the document directly in **Formatted editor** on the right. Both panes update as you work. Use **Swap panes** to reverse their positions. Choose **Hide source** to give the formatted editor the full workspace, or **Show source** to restore the split view. The app remembers your choice.
 - The shared toolbar applies formatting to the pane you last edited. It includes headings, lists, checklists, quotes, code, links, images, tables, and dividers. In lists, press **Enter** for a new item of the same type or press it on an empty item to leave the list. Click a formatted checkbox to toggle it.
 - Press **Shift+Enter** in either pane to start an empty paragraph below the current block. The app separates it with Markdown blank lines and moves the caret there. In a list, this lets you keep typing below the list without creating another item.
 - In a formatted table, press **Tab** to move between cells or add a row after the last cell. Place the caret in a table cell and choose **Add column** to insert a column to its right.
